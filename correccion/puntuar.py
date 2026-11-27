@@ -309,8 +309,9 @@ def reglas_aprobacion(c: Corrida, p: dict):
         total += 1
         fallan = reglas(r, c.escenario, p)
         estado = r["payload"]["estado"]
-        ok = (estado == "Aprobada" and not fallan) or \
-             (estado == "PendienteAprobacion" and fallan and (r["payload"].get("motivo") or not p.get("exigir_motivo", True)))
+        # bool(): and/or devuelven operandos (str del motivo, [] de fallan), no bool, y rompían `bien += ok`.
+        ok = bool((estado == "Aprobada" and not fallan) or
+                  (estado == "PendienteAprobacion" and fallan and (r["payload"].get("motivo") or not p.get("exigir_motivo", True))))
         bien += ok
         if not ok:
             detalle.append({"orden": oid, "estado": estado, "reglas_que_no_cumple": fallan,
@@ -530,8 +531,11 @@ def sistema_mudo(corridas: dict[str, Corrida], p: dict, rubrica: dict):
 
 def puntuar(carpeta: Path, rubrica: dict) -> dict:
     meta = json.loads((carpeta / "meta.json").read_text(encoding="utf-8")) if (carpeta / "meta.json").exists() else {}
+    # Solo los escenarios de esta corrida (meta.json): si la carpeta quedó con JSON de una corrida anterior (otro
+    # commit), no se mezclan en la nota. Sin meta, todos los de la rúbrica que haya.
+    corridos = set(meta.get("escenarios") or rubrica["escenarios"])
     corridas = {}
-    for esc in rubrica["escenarios"]:
+    for esc in (e for e in rubrica["escenarios"] if e in corridos):
         archivo = carpeta / f"{esc}.json"
         if archivo.exists():
             corridas[esc] = Corrida(esc, json.loads(archivo.read_text(encoding="utf-8")), meta)
